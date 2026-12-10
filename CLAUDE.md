@@ -1,4 +1,4 @@
-# Lex Outliner for Mac (public)
+# Lex Outliner for Mac and Windows (public)
 
 The Electron shell for Lex Outliner (the web app lives in the private repository thelawboy/Lex-Outliner, deployed at
 lex.nicholasgirard.com; its page side of the Touch Bar is src/app/desktop.ts there, checked by scripts/checks/desktop.cjs).
@@ -23,6 +23,15 @@ Never put secrets, notes or the web app's code here.
   checks that fail stay quiet and retry in 30 min; errors in plain words, `Trouble`), SHA-256 checked, `codesign --verify`, then a detached
   script swaps the bundle after the app quits and reopens it. Falls back to the release page when the app can't write
   to its own location (disk image, App Translocation).
+- Windows (1.3.0 on): the same app, built on GitHub's Windows machines as an unsigned per-user NSIS installer,
+  `Lex-Outliner-windows-setup.exe` (x64; `npm run dist:win`). `main.js` branches on `MAC`: no Touch Bar, a File / Edit /
+  View / Help menu hidden until Alt (`autoHideMenuBar`), Windows words (`W`: this PC, File Explorer, OneDrive); one copy
+  at a time (`requestSingleInstanceLock`, both platforms). The updater's pure parts are `updatelib.js` (latest.json's
+  `win: {sha256}`, the file per platform, `installerArgs` `/S --updated --force-run`, `installedOnWindows`: the
+  uninstaller beside the exe), tested in test/update.test.cjs, which also checks every required file is in `build.files`.
+  preload exposes `platform`, which the page uses for its words (Mac or PC, Finder or File Explorer, Keychain).
+  release.yml: `mac` and `windows` jobs build and upload artifacts; `publish` (main only) writes latest.json and makes
+  the release; run by hand on a branch it only builds.
 - Versions are plain X.X.X (the owner's choice). For a release: bump `version` in package.json (and package-lock.json:
   `npm install --package-lock-only`), write `NOTES.txt`, push to main; `.github/workflows/release.yml` builds and
   publishes `v<version>` with the .dmg, .zip and latest.json. Also update `public/desktop.json` in the private repo

@@ -1,14 +1,15 @@
 {
   "name": "lex-outliner-desktop",
   "productName": "Lex Outliner",
-  "version": "1.2.4",
-  "description": "Lex Outliner for the Mac: the web app in its own window, with Touch Bar buttons.",
+  "version": "1.3.0",
+  "description": "Lex Outliner for the Mac and Windows: the web app in its own window, with Touch Bar buttons on the Mac.",
   "main": "main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --mac dir --universal --publish never",
-    "test": "node test/backup.test.cjs && node test/creds.test.cjs"
+    "test": "node test/backup.test.cjs && node test/creds.test.cjs && node test/update.test.cjs",
+    "dist:win": "electron-builder --win nsis --x64 --publish never"
   },
   "devDependencies": {
     "electron": "45.2.3",
@@ -21,6 +22,7 @@
       "main.js",
       "preload.js",
       "update.js",
+      "updatelib.js",
       "backup.js",
       "creds.js",
       "package.json"
@@ -36,6 +38,27 @@
       "target": [
         "dir"
       ]
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Lex-Outliner-windows-setup.exe",
+      "shortcutName": "Lex Outliner",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
     }
   }
 }

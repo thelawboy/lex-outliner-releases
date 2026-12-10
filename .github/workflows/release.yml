@@ -1,7 +1,10 @@
-# Builds Lex Outliner for the Mac on GitHub's Mac machines (free for public repositories) and publishes it as the release
-# v<version> from package.json, with latest.json ({version, sha256, notes}) that installed copies read to update
-# themselves. Unsigned (no Apple developer account): signed "ad hoc" so it runs on Apple-silicon Macs.
+# Builds Lex Outliner for the Mac on GitHub's Mac machines and for Windows on its Windows machines (both free for
+# public repositories), then publishes them as one release v<version> from package.json, with latest.json
+# ({version, sha256 (the Mac zip), notes, win: {sha256} (the Windows installer)}) that installed copies read to update
+# themselves. Unsigned (no paid signing): the Mac app is signed "ad hoc" so it runs on Apple-silicon Macs; Windows shows
+# its "unknown publisher" warning on the first install.
 # Runs when the app changes on main, or by hand (Actions → Release → Run workflow). Bump "version" for a new release.
+# Run by hand on another branch, it builds both and keeps them as the run's artifacts, but publishes nothing.
 name: Release
 on:
   workflow_dispatch:
@@ -22,14 +25,11 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Test
         run: npm test
-      - name: Version
-        id: ver
-        run: echo "v=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Build (Intel and Apple silicon in one app)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npx electron-builder --mac dir --universal --publish never
-      - name: Sign ad hoc, package, fingerprint
+      - name: Sign ad hoc, package
         working-directory: dist
         run: |
           APP="$(ls -d mac-universal/*.app | head -1)"
@@ -38,17 +38,63 @@ jobs:
           ditto -c -k --keepParent "$APP" Lex-Outliner-mac.zip
           mkdir -p dmg && cp -R "$APP" dmg/ && ln -sf /Applications dmg/Applications
           hdiutil create -volname "Lex Outliner" -srcfolder dmg -ov -format UDZO Lex-Outliner-mac.dmg
-          SUM="$(shasum -a 256 Lex-Outliner-mac.zip | cut -d' ' -f1)"
-          node -e 'const fs=require("fs");const notes=fs.existsSync("../NOTES.txt")?fs.readFileSync("../NOTES.txt","utf8").trim():"";fs.writeFileSync("latest.json",JSON.stringify({version:process.argv[1],sha256:process.argv[2],notes},null,2))' "${{ steps.ver.outputs.v }}" "$SUM"
-          cat latest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: |
+            dist/Lex-Outliner-mac.zip
+            dist/Lex-Outliner-mac.dmg
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Test
+        run: npm test
+      - name: Build the installer (64-bit)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win nsis --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/Lex-Outliner-windows-setup.exe
+          if-no-files-found: error
+
+  publish:
+    needs: [mac, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Version, fingerprints, latest.json
+        id: ver
+        run: |
+          V="$(node -p "require('./package.json').version")"
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+          MAC="$(sha256sum out/Lex-Outliner-mac.zip | cut -d' ' -f1)"
+          WIN="$(sha256sum out/Lex-Outliner-windows-setup.exe | cut -d' ' -f1)"
+          node -e 'const fs=require("fs");const notes=fs.existsSync("NOTES.txt")?fs.readFileSync("NOTES.txt","utf8").trim():"";fs.writeFileSync("out/latest.json",JSON.stringify({version:process.argv[1],sha256:process.argv[2],notes,win:{sha256:process.argv[3]}},null,2))' "$V" "$MAC" "$WIN"
+          cat out/latest.json
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.v }}
-          name: Lex Outliner for Mac ${{ steps.ver.outputs.v }}
+          name: Lex Outliner ${{ steps.ver.outputs.v }} for Mac and Windows
           make_latest: true
           body_path: NOTES.txt
           files: |
-            dist/Lex-Outliner-mac.dmg
-            dist/Lex-Outliner-mac.zip
-            dist/latest.json
+            out/Lex-Outliner-mac.dmg
+            out/Lex-Outliner-mac.zip
+            out/Lex-Outliner-windows-setup.exe
+            out/latest.json
           overwrite_files: true

@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('lexDesktop', {
   // What this version of the app can do, so the page sends what it understands: 'segments' = compact Touch Bar strips.
   // 'creds' (1.2.4 on) = Remember me: the sign-in screen can fill in your saved email and password.
   caps: ['segments', 'creds'],
+  // Which computer the app runs on ('darwin' or 'win32', 1.3.0 on), so the page says Mac or PC, Finder or File Explorer.
+  platform: process.platform,
   onCommand: cb => { ipcRenderer.on('lex:cmd', (_e, cmd) => cb(String(cmd))); },
   // How the Touch Bar's buttons should look (icons, colors); the app checks what it's given.
   setBar: items => { ipcRenderer.send('lex:bar', items); },

@@ -1,30 +1,33 @@
-// Updates for Lex Outliner on the Mac, without an Apple developer account.
+// Updates for Lex Outliner on the Mac and Windows, without paid signing.
 //
-// Each release here (github.com/thelawboy/lex-outliner-releases) carries the app as a .zip and a latest.json:
-// {version, sha256, notes}. The app reads latest.json from the newest release, and when it names a newer version it
-// offers Update and Restart: it downloads that release's .zip (only from this repository, over HTTPS), checks it against
-// the sha256, unpacks it, checks the app's signature is intact, then quits, swaps the new app in place of this one and
-// opens it. A file the app downloads itself isn't marked as downloaded from the internet, so macOS doesn't ask again.
-// If this copy can't replace itself (run from the disk image, or not yet moved into Applications), it offers the
-// release page instead.
+// Each release here (github.com/thelawboy/lex-outliner-releases) carries the Mac app as a .zip, the Windows installer
+// and a latest.json: {version, sha256, notes, win: {sha256}} (updatelib.js reads it). The app reads latest.json from
+// the newest release, and when it names a newer version it offers Update and Restart: it downloads that release's file
+// for this computer (only from this repository, over HTTPS) and checks it against its sha256. On the Mac it unpacks the
+// zip, checks the app's signature is intact, then quits, swaps the new app in place of this one and opens it; a file the
+// app downloads itself isn't marked as downloaded from the internet, so macOS doesn't ask again. On Windows it runs the
+// installer silently over this copy as Lex quits, and the installer opens Lex again. If this copy can't replace itself
+// (on the Mac run from the disk image or not yet in Applications; on Windows not installed by the installer), it offers
+// the release page instead.
 const { app, dialog, shell, net } = require('electron');
 const { execFile, spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { LATEST, page, assetUrl, parseLatest, installerArgs, installedOnWindows } = require('./updatelib');
 
-const REPO = 'thelawboy/lex-outliner-releases';
-const LATEST = `https://github.com/${REPO}/releases/latest/download/latest.json`;
-const page = v => `https://github.com/${REPO}/releases/tag/v${v}`;
-const zipUrl = v => `https://github.com/${REPO}/releases/download/v${v}/Lex-Outliner-mac.zip`;
-
+const WIN = process.platform === 'win32';
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 const seenFile = () => path.join(app.getPath('userData'), 'update-seen.txt');
 const run = (cmd, args) => new Promise((res, rej) => execFile(cmd, args, (err, out) => (err ? rej(err) : res(String(out)))));
 
-/** This app's bundle, if it can replace itself there: in a folder it may write to, not the disk image or a translocated copy. */
+/**
+ * Where this copy can replace itself, or null. Mac: its bundle, in a folder it may write to, not the disk image or a
+ * translocated copy. Windows: its install folder, when the installer put it there.
+ */
 function selfPath() {
+  if (WIN) return installedOnWindows(process.execPath, f => fs.existsSync(f));
   const p = path.resolve(path.dirname(process.execPath), '..', '..');
   if (!p.endsWith('.app') || p.startsWith('/Volumes/') || p.includes('/AppTranslocation/')) return null;
   try { fs.accessSync(path.dirname(p), fs.constants.W_OK); fs.accessSync(p, fs.constants.W_OK); return p; } catch { return null; }
@@ -50,14 +53,12 @@ async function get(url, opts = {}) {
 
 async function latest() {
   const r = await get(LATEST, { cache: 'no-store' });
-  const j = await r.json();
-  if (!j || typeof j.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(j.version) || typeof j.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(j.sha256)) throw new Error('latest.json is malformed');
-  return { version: j.version, sha256: j.sha256, notes: typeof j.notes === 'string' ? j.notes.slice(0, 600) : '' };
+  return parseLatest(await r.json());
 }
 
-/** Download the release's zip to a file, showing progress on the Dock icon, and return its sha256. */
+/** Download the release's file for this computer, showing progress on the Dock or taskbar icon, and return its sha256. */
 async function download(win, version, file) {
-  const r = await get(zipUrl(version));
+  const r = await get(assetUrl(version, process.platform));
   if (!r.body) throw new Trouble('The download was empty. Try again in a few minutes.');
   const total = +r.headers.get('content-length') || 0;
   const hash = crypto.createHash('sha256'); const out = fs.createWriteStream(file);
@@ -76,6 +77,15 @@ async function download(win, version, file) {
 /** Download, check, unpack and swap in the new version, then restart. Throws with a plain message if anything fails. */
 async function install(win, info, target) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lex-update-'));
+  if (WIN) {
+    // The installer, checked against its fingerprint, runs once Lex has quit: it replaces this copy and opens Lex again.
+    const exe = path.join(dir, 'Lex-Outliner-windows-setup.exe');
+    const sum = await download(win, info.version, exe);
+    if (sum !== info.win.sha256) throw new Error('The download didn’t match its fingerprint, so it wasn’t installed.');
+    spawn(exe, installerArgs(), { detached: true, stdio: 'ignore' }).unref();
+    app.quit();
+    return;
+  }
   const zip = path.join(dir, 'update.zip');
   const sum = await download(win, info.version, zip);
   if (sum !== info.sha256) throw new Error('The download didn’t match its fingerprint, so it wasn’t installed.');
@@ -113,20 +123,22 @@ async function checkUpdates(win, asked) {
     return;
   }
   if (!newer(info.version, app.getVersion())) {
-    if (asked) dialog.showMessageBox(win, { message: 'Lex Outliner is up to date', detail: `You have version ${app.getVersion()}. Changes to Lex itself reach this app on their own; only the app’s window and Touch Bar need an update.` });
+    if (asked) dialog.showMessageBox(win, { message: 'Lex Outliner is up to date', detail: `You have version ${app.getVersion()}. Changes to Lex itself reach this app on their own; only the app’s window${WIN ? ' and menus' : ' and Touch Bar'} need an update.` });
     return;
   }
   let seen = ''; try { seen = fs.readFileSync(seenFile(), 'utf8').trim(); } catch { /* first time */ }
   if (!asked && seen === info.version) return;
   try { fs.writeFileSync(seenFile(), info.version); } catch { /* ignore */ }
+  // A release without a Windows build (before 1.3.0) has nothing to install here.
+  if (WIN && !info.win) return;
   const target = selfPath();
   const detail = `You have ${app.getVersion()}.${info.notes ? ' ' + info.notes : ''}`;
   if (!target) {
-    const { response } = await dialog.showMessageBox(win, { message: `Lex Outliner ${info.version} is available`, detail: `${detail}\n\nThis copy can’t update itself (open Lex Outliner from your Applications folder to allow it). Download it instead?`, buttons: ['Download', 'Later'], defaultId: 0, cancelId: 1 });
+    const { response } = await dialog.showMessageBox(win, { message: `Lex Outliner ${info.version} is available`, detail: `${detail}\n\n${WIN ? 'This copy can’t update itself (it wasn’t installed with the Lex Outliner installer).' : 'This copy can’t update itself (open Lex Outliner from your Applications folder to allow it).'} Download it instead?`, buttons: ['Download', 'Later'], defaultId: 0, cancelId: 1 });
     if (response === 0) shell.openExternal(page(info.version));
     return;
   }
-  const { response } = await dialog.showMessageBox(win, { message: `Lex Outliner ${info.version} is available`, detail: `${detail}\n\nIt downloads in the background (the Dock icon shows progress), then Lex restarts. Your notes aren’t affected.`, buttons: ['Update and Restart', 'Later'], defaultId: 0, cancelId: 1 });
+  const { response } = await dialog.showMessageBox(win, { message: `Lex Outliner ${info.version} is available`, detail: `${detail}\n\nIt downloads in the background (the ${WIN ? 'taskbar' : 'Dock'} icon shows progress), then Lex restarts. Your notes aren’t affected.`, buttons: ['Update and Restart', 'Later'], defaultId: 0, cancelId: 1 });
   if (response !== 0) return;
   try { await install(win, info, target); } catch (e) {
     const { response: r2 } = await dialog.showMessageBox(win, { type: 'warning', message: 'The update couldn’t be installed', detail: `${e && e.message ? e.message : e}\n\nYou can download it and install it by hand instead.`, buttons: ['Download', 'Close'], defaultId: 0, cancelId: 1 });

@@ -1,1 +1,1 @@
-Remember me: tick it when you sign in and the app fills in your email and password next time, saved with your Mac’s Keychain (File → Forget Saved Password clears it). After this update macOS may ask once whether Lex Outliner may use its Keychain item: choose Always Allow.
+New: Lex Outliner for Windows. Download Lex-Outliner-windows-setup.exe from this release. On the Mac nothing you'd notice changes.

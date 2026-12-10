@@ -1,5 +1,5 @@
-// Lex Outliner for the Mac: a window that opens the web app (so every update to lex.nicholasgirard.com shows up here
-// with no new download), plus Touch Bar buttons for the node types, folder backups of your notes (backup.js), and
+// Lex Outliner for the Mac and Windows: a window that opens the web app (so every update to lex.nicholasgirard.com shows
+// up here with no new download), plus (on the Mac) Touch Bar buttons for the node types, folder backups of your notes (backup.js), and
 // updates of this app itself (update.js), and Remember me's saved sign-in (creds.js). The buttons send a command to the page through
 // preload.js; the page runs it like its own toolbar button (src/app/desktop.ts). Nothing here touches your data.
 const { app, BrowserWindow, TouchBar, shell, Menu, ipcMain, nativeImage, dialog, clipboard, safeStorage } = require('electron');
@@ -9,6 +9,11 @@ const { makeCreds } = require('./creds');
 const fs = require('fs');
 const path = require('path');
 
+const MAC = process.platform === 'darwin';
+/** The words for this computer: the Mac's or Windows'. */
+const W = MAC
+  ? { here: 'this Mac', files: 'Finder', cloud: 'iCloud Drive or Google Drive' }
+  : { here: 'this PC', files: 'File Explorer', cloud: 'OneDrive or Google Drive' };
 const HOME = 'https://lex.nicholasgirard.com/';
 const HOST = new URL(HOME).host;
 // Sites a page may open inside the app (Open in Overleaf posts a form to a new window); anything else opens in your browser.
@@ -84,14 +89,15 @@ function bkRead() { try { const j = JSON.parse(fs.readFileSync(bkFile(), 'utf8')
 function bkWrite(st) { try { fs.writeFileSync(bkFile(), JSON.stringify(st)); } catch { /* not worth stopping for */ } }
 const bkStatus = () => { const { folder, last, error } = bkRead(); return { folder, last, error }; };
 async function bkChoose(win) {
-  const r = await dialog.showOpenDialog(win, { title: 'Choose a folder for Lex Outliner backups', buttonLabel: 'Back Up Here', properties: ['openDirectory', 'createDirectory'], message: 'Lex keeps its newest backup here, plus one a day for 30 days. A folder in iCloud Drive or Google Drive is copied online too.' });
+  const r = await dialog.showOpenDialog(win, { title: 'Choose a folder for Lex Outliner backups', buttonLabel: 'Back Up Here', properties: ['openDirectory', 'createDirectory'], message: `Lex keeps its newest backup here, plus one a day for 30 days. A folder in ${W.cloud} is copied online too.` });
   if (!r.canceled && r.filePaths[0]) bkWrite({ ...bkRead(), folder: r.filePaths[0], error: null, asked: true });
   return bkStatus();
 }
 /** Only the page from Lex's own site, in our window, may use these. */
 const fromSite = e => { try { return new URL(e.senderFrame.url).host === HOST; } catch { return false; } };
 ipcMain.handle('lex:backup-status', e => (fromSite(e) ? bkStatus() : null));
-// Remember me (creds.js): the sign-in screen reads, saves or forgets your email and password, kept with the Keychain.
+// Remember me (creds.js): the sign-in screen reads, saves or forgets your email and password, encrypted with the
+// Keychain on the Mac and with your Windows account on Windows (Electron's safeStorage).
 const creds = makeCreds(() => path.join(app.getPath('userData'), 'signin.json'), safeStorage);
 ipcMain.handle('lex:creds-get', e => (fromSite(e) ? creds.read() : null));
 ipcMain.handle('lex:creds-save', (e, c) => { if (!fromSite(e)) return false; try { return creds.save(c); } catch { return false; } });
@@ -109,7 +115,7 @@ ipcMain.handle('lex:backup-save', async (e, files) => {
 async function offerBackups(win) {
   const st = bkRead(); if (st.folder || st.asked) return;
   bkWrite({ ...st, asked: true });
-  const { response } = await dialog.showMessageBox(win, { message: 'Back up your notes to a folder?', detail: 'Lex can keep a copy of all your notes in a folder on this Mac, updated a couple of minutes after you edit, with one copy a day for 30 days. Choose a folder in iCloud Drive or Google Drive and it’s copied online too. You can change this later in Settings → Backups.', buttons: ['Choose Folder…', 'Not Now'], defaultId: 0, cancelId: 1 });
+  const { response } = await dialog.showMessageBox(win, { message: 'Back up your notes to a folder?', detail: `Lex can keep a copy of all your notes in a folder on ${W.here}, updated a couple of minutes after you edit, with one copy a day for 30 days. Choose a folder in ${W.cloud} and it’s copied online too. You can change this later in Settings → Backups.`, buttons: ['Choose Folder…', 'Not Now'], defaultId: 0, cancelId: 1 });
   if (response === 0) { await bkChoose(win); if (bkRead().folder && !win.isDestroyed()) win.webContents.send('lex:cmd', 'backup-now'); }
 }
 
@@ -117,13 +123,13 @@ function open() {
   const b = savedBounds();
   const win = new BrowserWindow({
     width: b.width || 1400, height: b.height || 900, x: b.x, y: b.y, minWidth: 480, minHeight: 360,
-    title: 'Lex Outliner', backgroundColor: '#ffffff', show: false,
+    title: 'Lex Outliner', backgroundColor: '#ffffff', show: false, autoHideMenuBar: !MAC,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true },
   });
-  win.setTouchBar(touchBar(win, defaultItems()));
+  if (MAC) win.setTouchBar(touchBar(win, defaultItems()));
   // The page describes the buttons (icons, your types' colors); only this window's own site may.
   const onBar = (e, items) => {
-    if (e.sender !== win.webContents || !Array.isArray(items) || items.length > 16) return;
+    if (!MAC || e.sender !== win.webContents || !Array.isArray(items) || items.length > 16) return;
     let host = ''; try { host = new URL(e.senderFrame.url).host; } catch { /* ignore */ }
     if (host !== HOST) return;
     const clean = items.filter(it => it && KNOWN.has(it.cmd)).map(it => ({ cmd: it.cmd, label: String(it.label || it.cmd).slice(0, 40), icon: it.icon, color: it.color, on: !!it.on, gap: !!it.gap, group: ['mode', 'types', 'views'].includes(it.group) ? it.group : undefined }));
@@ -169,12 +175,36 @@ function open() {
   return win;
 }
 
+/** The window to act on from the menu. */
+const front = () => BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
+function menu() {
+  const backups = [
+    { label: 'Back Up Now', accelerator: 'CmdOrCtrl+Shift+B', click: () => { const w = front(); if (w) w.webContents.send('lex:cmd', 'backup-now'); } },
+    { label: 'Choose Backup Folder…', click: () => { const w = front(); if (w) bkChoose(w); } },
+    { label: `Show Backups in ${W.files}`, click: () => { const f = bkRead().folder; if (f) shell.openPath(f); } },
+    { type: 'separator' },
+    { label: 'Forget Saved Password', click: () => { creds.clear(); dialog.showMessageBox({ message: 'Your saved password is forgotten.', detail: 'Next time you sign in, it won’t be filled in for you. Tick Remember me to save it again.' }); } },
+  ];
+  const updates = { label: 'Check for Updates…', click: () => { const w = front(); if (w) checkUpdates(w, true); } };
+  const view = { label: 'View', submenu: [{ role: 'reload' }, { role: 'forceReload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' }] };
+  if (MAC) return [
+    { label: app.name, submenu: [{ role: 'about' }, updates, { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
+    { label: 'File', submenu: [...backups, { type: 'separator' }, { role: 'close' }] }, { role: 'editMenu' }, view, { role: 'windowMenu' },
+  ];
+  // Windows: the usual File / Edit / View / Help, hidden until you press Alt (autoHideMenuBar).
+  return [
+    { label: '&File', submenu: [...backups, { type: 'separator' }, { role: 'quit', label: 'E&xit' }] }, { role: 'editMenu' }, view,
+    { label: '&Help', submenu: [updates, { type: 'separator' }, { label: 'About Lex Outliner', click: () => dialog.showMessageBox({ message: `Lex Outliner ${app.getVersion()}`, detail: 'The Lex Outliner website in its own window. Your notes are stored by the website, behind your sign-in.' }) }] },
+  ];
+}
+
+// One copy at a time: opening Lex again brings up the window that's open.
+if (!app.requestSingleInstanceLock()) app.quit();
+else app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
+if (!MAC) app.setAppUserModelId('com.nicholasgirard.lexoutliner');
+
 app.whenReady().then(() => {
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: app.name, submenu: [{ role: 'about' }, { label: 'Check for Updates…', click: () => { const w = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]; if (w) checkUpdates(w, true); } }, { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] }, { label: 'File', submenu: [{ label: 'Back Up Now', accelerator: 'CmdOrCtrl+Shift+B', click: () => { const w = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]; if (w) w.webContents.send('lex:cmd', 'backup-now'); } }, { label: 'Choose Backup Folder…', click: () => { const w = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]; if (w) bkChoose(w); } }, { label: 'Show Backups in Finder', click: () => { const f = bkRead().folder; if (f) shell.openPath(f); } }, { type: 'separator' }, { label: 'Forget Saved Password', click: () => { creds.clear(); dialog.showMessageBox({ message: 'Your saved password is forgotten.', detail: 'Next time you sign in, it won’t be filled in for you. Tick Remember me to save it again.' }); } }, { type: 'separator' }, { role: 'close' }] }, { role: 'editMenu' },
-    { label: 'View', submenu: [{ role: 'reload' }, { role: 'forceReload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' }] },
-    { role: 'windowMenu' },
-  ]));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menu()));
   const win = open();
   setTimeout(() => checkUpdates(win, false), 15000);
   setTimeout(() => { if (!win.isDestroyed()) offerBackups(win); }, 8000);
