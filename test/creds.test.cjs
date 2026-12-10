@@ -13,7 +13,8 @@ assert.equal(c.save({ email: ' me@law.edu ', password: 'correct horse' }), true)
 assert.deepEqual(c.read(), { email: 'me@law.edu', password: 'correct horse' });
 const raw = fs.readFileSync(file, 'utf8');
 assert.ok(!raw.includes('correct horse') && !raw.includes('me@law.edu'), 'kept encrypted');
-assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'readable only by you');
+// File permissions are a Mac (and Linux) idea; on Windows the file sits in your own AppData, encrypted with your account.
+if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'readable only by you');
 assert.ok(!fs.existsSync(file + '.new'));
 for (const bad of [null, {}, { email: 'x', password: 'p' }, { email: 'a@b.c', password: '' }, { email: 'a@b.c', password: 1 }, { email: 'a b@c.d', password: 'p' }, { email: 'a@b.c', password: 'x'.repeat(2000) }])
   assert.throws(() => c.save(bad));
