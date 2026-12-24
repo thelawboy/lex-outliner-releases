@@ -6,6 +6,7 @@ const { app, BrowserWindow, TouchBar, shell, Menu, ipcMain, nativeImage, dialog,
 const { checkUpdates } = require('./update');
 const { writeBackup } = require('./backup');
 const { makeCreds } = require('./creds');
+const { HOME, HOST, newWindow, follow, appWindow } = require('./links');
 const fs = require('fs');
 const path = require('path');
 
@@ -14,10 +15,8 @@ const MAC = process.platform === 'darwin';
 const W = MAC
   ? { here: 'this Mac', files: 'Finder', cloud: 'iCloud Drive or Google Drive' }
   : { here: 'this PC', files: 'File Explorer', cloud: 'OneDrive or Google Drive' };
-const HOME = 'https://lex.nicholasgirard.com/';
-const HOST = new URL(HOME).host;
-// Sites a page may open inside the app (Open in Overleaf posts a form to a new window); anything else opens in your browser.
-const INSIDE = new Set([HOST, 'www.overleaf.com', 'overleaf.com']);
+/** The app's own windows, not the Overleaf ones opened from them. */
+const homes = [];
 
 /** The Touch Bar until the page says how it should look: [label, command, color]. */
 const BUTTONS = [
@@ -119,6 +118,21 @@ async function offerBackups(win) {
   if (response === 0) { await bkChoose(win); if (bkRead().folder && !win.isDestroyed()) win.webContents.send('lex:cmd', 'backup-now'); }
 }
 
+/** Where links go, for the app's window (home) and for Overleaf windows opened from it, and any they open (links.js). */
+function guard(win, home) {
+  // New windows: Overleaf inside the app, everything else (Cornell LII, eCFR, the ABA…) in your browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    const to = newWindow(url); if (to === 'browser') shell.openExternal(url);
+    return { action: to === 'inside' ? 'allow' : 'deny' };
+  });
+  win.webContents.on('did-create-window', child => guard(child, false));
+  // Leaving the app's own site in its window goes to your browser instead.
+  win.webContents.on('will-navigate', (e, url) => {
+    const to = follow(url, home); if (to === 'stay') return;
+    e.preventDefault(); if (to === 'browser') shell.openExternal(url);
+  });
+}
+
 function open() {
   const b = savedBounds();
   const win = new BrowserWindow({
@@ -137,20 +151,10 @@ function open() {
   };
   ipcMain.on('lex:bar', onBar);
   win.on('closed', () => ipcMain.removeListener('lex:bar', onBar));
+  homes.push(win); win.on('closed', () => homes.splice(homes.indexOf(win), 1));
   win.once('ready-to-show', () => win.show());
   win.on('close', () => saveBounds(win));
-  // New windows: Overleaf inside the app, everything else (Cornell LII, eCFR, the ABA…) in your browser.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    let host = ''; try { host = new URL(url).host; } catch { /* ignore */ }
-    if (INSIDE.has(host)) return { action: 'allow' };
-    if (/^https?:/.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
-  });
-  // Leaving the app's own site in this window goes to your browser instead.
-  win.webContents.on('will-navigate', (e, url) => {
-    let host = ''; try { host = new URL(url).host; } catch { /* ignore */ }
-    if (host !== HOST) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); }
-  });
+  guard(win, true);
   // Right-click: Electron has no menu of its own, so build the usual one: spelling suggestions for a misspelled word,
   // Learn Spelling, Look Up, then Cut / Copy / Paste. The page's own menus (a bullet's dot, a table cell) take the click
   // themselves and this doesn't appear.
@@ -175,8 +179,8 @@ function open() {
   return win;
 }
 
-/** The window to act on from the menu. */
-const front = () => BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
+/** The app's window to act on from the menu, even with an Overleaf window in front. */
+const front = () => appWindow(BrowserWindow.getFocusedWindow(), homes);
 function menu() {
   const backups = [
     { label: 'Back Up Now', accelerator: 'CmdOrCtrl+Shift+B', click: () => { const w = front(); if (w) w.webContents.send('lex:cmd', 'backup-now'); } },
@@ -200,7 +204,7 @@ function menu() {
 
 // One copy at a time: opening Lex again brings up the window that's open.
 if (!app.requestSingleInstanceLock()) app.quit();
-else app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
+else app.on('second-instance', () => { const w = homes[0] || BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
 if (!MAC) app.setAppUserModelId('com.nicholasgirard.lexoutliner');
 
 app.whenReady().then(() => {

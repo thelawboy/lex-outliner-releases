@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --mac dir --universal --publish never",
-    "test": "node test/backup.test.cjs && node test/creds.test.cjs && node test/update.test.cjs",
+    "test": "node test/backup.test.cjs && node test/creds.test.cjs && node test/update.test.cjs && node test/links.test.cjs",
     "dist:win": "electron-builder --win nsis --x64 --publish never"
   },
   "devDependencies": {
@@ -25,6 +25,7 @@
       "updatelib.js",
       "backup.js",
       "creds.js",
+      "links.js",
       "package.json"
     ],
     "directories": {

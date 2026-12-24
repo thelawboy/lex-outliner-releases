@@ -18,6 +18,9 @@ Never put secrets, notes or the web app's code here.
   mode 600; IPC `lex:creds-get/save/clear` only from the site's frame; preload `creds` and caps 'creds'; File menu →
   Forget Saved Password. Ad hoc signing means macOS may ask once after an update to let the app use its Keychain item.
   `npm test` runs test/creds.test.cjs too.
+- `links.js` (pure, test/links.test.cjs) which window a link or a menu command goes to: `guard` in main.js puts it on the
+  app's window and on Overleaf windows opened from it (any https page there, since signing in passes through Google or a
+  school); menu commands go to the app's own window (`homes`), never an Overleaf one.
 - `update.js` self-updater (no Apple account, so no Squirrel/electron-updater): `latest.json` from the newest release,
   zip from `releases/download/v<version>/` of this repo only (requests retried on 5xx/429/network errors, `get`; automatic
   checks that fail stay quiet and retry in 30 min; errors in plain words, `Trouble`), SHA-256 checked, `codesign --verify`, then a detached
