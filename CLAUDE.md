@@ -13,7 +13,8 @@ Never put secrets, notes or the web app's code here.
   commands to the page (src/app/appmenu.ts there; add a command in both). The page sends your shortcuts and what's on
   (`setMenu`, preload caps 'menu'; `cleanMenu` keeps only known commands and real shortcuts) and the menu is rebuilt when
   they change. The page gets keys first, so an item's shortcut runs only if the page didn't use it. With an Overleaf
-  window in front, shortcuts are left to it.
+  window in front, shortcuts are left to it. View has two sizes (1.4.1 on): the notes' text (`text-bigger`…, the
+  page's own zoom) and the whole window (Electron's zoom roles).
 - `backup.js` folder backups: the page sends files ({name, text}: hornbook-backup.json, markdown/*.md); `clean` refuses
   anything else; written to <folder>/Latest (swapped in whole) and Daily/<date> (30 kept). Settings in userData/backup.json;
   IPC `lex:backup-*` (only from the site's frame); File menu items; offered once on first launch. `npm test` runs

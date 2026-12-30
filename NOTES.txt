@@ -1,1 +1,1 @@
-A full menu bar: Format, Bullet and View menus with your own shortcuts beside them, plus Settings, Find and Print under their usual keys.
+Bigger, Smaller and Normal Notes Text in the View menu, for the size of your notes alone; the items that enlarge everything now say Whole Window.
