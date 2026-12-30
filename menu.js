@@ -5,7 +5,7 @@
 
 /** The page's commands with a shortcut you can change there; the page sends the keys ("Mod+Alt+R"). */
 const KEYED = ['strike', 'smallcaps', 'highlight', 'leadin', 'comment', 'chapter', 'h1', 'h2', 'h3', 'h4', 'plain', 'up', 'down', 'case', 'brief', 'authority',
-  'problem', 'rule', 'test', 'algorithm', 'summary', 'notype', 'class-note', 'emphasis', 'to-outline', 'zoom-in', 'zoom-out', 'classnote', 'reading', 'focus', 'quick-note'];
+  'problem', 'rule', 'test', 'algorithm', 'summary', 'notype', 'class-note', 'emphasis', 'to-outline', 'zoom-in', 'zoom-out', 'text-bigger', 'text-smaller', 'text-normal', 'classnote', 'reading', 'focus', 'quick-note'];
 /** The commands with a tick: the document showing, and what's switched on. */
 const TICKED = ['doc-notes', 'doc-outline', 'doc-attack', 'dual', 'sidebar', 'contents', 'classnote', 'reading', 'focus'];
 
@@ -70,8 +70,9 @@ function template({ mac, name, files, send, act, state }) {
     item('Notes', 'doc-notes', 'CmdOrCtrl+1'), item('Outline', 'doc-outline', 'CmdOrCtrl+2'), item('Attack Sheet', 'doc-attack', 'CmdOrCtrl+3'), item('Outline Beside Notes', 'dual'), line,
     item('Notebook', 'notebook'), item('Statutes & Rules', 'library'), line,
     item('Sidebar', 'sidebar'), item('Contents', 'contents'), item('Class Mode', 'classnote'), item('Reading Mode', 'reading'), item('Focus Mode', 'focus'), line,
-    // Bullets zoom too, so the page's size is "text size" here.
-    { role: 'resetZoom', label: 'Actual Text Size' }, { role: 'zoomIn', label: 'Bigger Text' }, { role: 'zoomOut', label: 'Smaller Text' }, line,
+    // The notes' own text, then the whole window with its menus and bars.
+    item('Bigger Notes Text', 'text-bigger'), item('Smaller Notes Text', 'text-smaller'), item('Normal Notes Text', 'text-normal'), line,
+    { role: 'zoomIn', label: 'Enlarge Whole Window' }, { role: 'zoomOut', label: 'Reduce Whole Window' }, { role: 'resetZoom', label: 'Normal Window Size' }, line,
     { role: 'reload' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' },
   ] };
   const help = { label: mac ? 'Help' : '&Help', ...(mac ? { role: 'help' } : {}), submenu: [

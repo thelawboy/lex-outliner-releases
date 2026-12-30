@@ -33,6 +33,10 @@ for (const mac of [true, false]) {
   by('rule').click(); assert.equal(sent.pop(), 'rule');
   by('rule').click({}, null, { triggeredByAccelerator: true }); assert.equal(sent.pop(), 'rule by key');
   const tick = { type: 'checkbox', checked: false }; by('sidebar').click(tick, null, {}); assert.equal(tick.checked, true); // only the page turns it off
+  // Two kinds of bigger: the notes' text (the page's, with its shortcut) and the whole window (the system's).
+  const keyed = flat(make(mac, cleanMenu({ keys: { 'text-bigger': 'Mod+Shift+.', 'text-smaller': 'Mod+Shift+,', 'text-normal': 'Mod+Shift+0' }, on: [] })));
+  assert.deepEqual(['text-bigger', 'text-smaller', 'text-normal'].map(id => keyed.find(x => x.id === id).accelerator), ['CmdOrCtrl+Shift+.', 'CmdOrCtrl+Shift+,', 'CmdOrCtrl+Shift+0']);
+  assert.deepEqual(all.filter(x => /zoom/i.test(x.role || '')).map(x => x.label), ['Enlarge Whole Window', 'Reduce Whole Window', 'Normal Window Size']);
   const updates = all.find(x => x.label === 'Check for Updates…'); updates.click(); assert.equal(acted.pop(), 'updates');
 }
 console.log('menu: ok');
