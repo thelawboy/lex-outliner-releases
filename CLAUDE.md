@@ -9,6 +9,11 @@ Never put secrets, notes or the web app's code here.
   spellchecker, Look Up, Cut/Copy/Paste; Electron has none by default; the page's own menus prevent it) (page-described buttons through `lex:bar`; items with a `group` (preload `caps: ['segments']`, 1.2.3 on) become one
   full button for 'mode' and segmented-control strips for 'types'/'views', so all fit beside the Control Strip; validated: known commands, #rrggbb, small PNG
   data URLs, only from the site's own frame). `preload.js` exposes `onCommand`, `setBar`, `caps`, `backup` and `creds`.
+- `menu.js` (pure, test/menu.test.cjs; 1.4.0 on) the menu bar: File, Edit, Format, Bullet, View, Window, Help. Items send
+  commands to the page (src/app/appmenu.ts there; add a command in both). The page sends your shortcuts and what's on
+  (`setMenu`, preload caps 'menu'; `cleanMenu` keeps only known commands and real shortcuts) and the menu is rebuilt when
+  they change. The page gets keys first, so an item's shortcut runs only if the page didn't use it. With an Overleaf
+  window in front, shortcuts are left to it.
 - `backup.js` folder backups: the page sends files ({name, text}: hornbook-backup.json, markdown/*.md); `clean` refuses
   anything else; written to <folder>/Latest (swapped in whole) and Daily/<date> (30 kept). Settings in userData/backup.json;
   IPC `lex:backup-*` (only from the site's frame); File menu items; offered once on first launch. `npm test` runs
@@ -27,8 +32,8 @@ Never put secrets, notes or the web app's code here.
   script swaps the bundle after the app quits and reopens it. Falls back to the release page when the app can't write
   to its own location (disk image, App Translocation).
 - Windows (1.3.0 on): the same app, built on GitHub's Windows machines as an unsigned per-user NSIS installer,
-  `Lex-Outliner-windows-setup.exe` (x64; `npm run dist:win`). `main.js` branches on `MAC`: no Touch Bar, a File / Edit /
-  View / Help menu hidden until Alt (`autoHideMenuBar`), Windows words (`W`: this PC, File Explorer, OneDrive); one copy
+  `Lex-Outliner-windows-setup.exe` (x64; `npm run dist:win`). `main.js` branches on `MAC`: no Touch Bar, the same
+  menus hidden until Alt (`autoHideMenuBar`), Windows words (`W`: this PC, File Explorer, OneDrive); one copy
   at a time (`requestSingleInstanceLock`, both platforms). The updater's pure parts are `updatelib.js` (latest.json's
   `win: {sha256}`, the file per platform, `installerArgs` `/S --updated --force-run`, `installedOnWindows`: the
   uninstaller beside the exe), tested in test/update.test.cjs, which also checks every required file is in `build.files`.

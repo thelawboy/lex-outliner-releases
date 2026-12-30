@@ -1,1 +1,1 @@
-New app icon: the outline's L on a red casebook cover.
+A full menu bar: Format, Bullet and View menus with your own shortcuts beside them, plus Settings, Find and Print under their usual keys.

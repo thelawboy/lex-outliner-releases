@@ -9,6 +9,10 @@ The window shows the website, so every change to Lex reaches the app on its own.
 Touch Bar, the menus) is updated from here, and it updates itself: when a new version is out it offers **Update and
 Restart**.
 
+The menu bar reaches most of the app: **Format** (bold, headings, moving bullets), **Bullet** (Case, Rule, Test… and
+class notes) and **View** (Notes, Outline, Attack Sheet, Notebook, the sidebar), with Settings, Find and Print under
+their usual shortcuts. It shows the shortcuts you've set in Lex.
+
 ## Installing on a Mac
 
 1. Open the newest [release](https://github.com/thelawboy/lex-outliner-releases/releases/latest) and download
@@ -29,7 +33,7 @@ If macOS says the app "is damaged", run `xattr -cr "/Applications/Lex Outliner.a
 3. It installs for your account only (no administrator needed), adds Lex Outliner to the Start menu and the desktop,
    and opens it. Updates the app installs itself don't ask again. Uninstall it from Settings → Apps.
 
-The menu bar (File, Edit, View, Help) is hidden; press **Alt** to show it. Remember me keeps your password encrypted
+The menu bar (File, Edit, Format, Bullet, View, Help) is hidden; press **Alt** to show it. Remember me keeps your password encrypted
 with your Windows account.
 
 ## What's here, and what isn't

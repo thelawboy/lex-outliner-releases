@@ -7,6 +7,7 @@ const { checkUpdates } = require('./update');
 const { writeBackup } = require('./backup');
 const { makeCreds } = require('./creds');
 const { HOME, HOST, newWindow, follow, appWindow } = require('./links');
+const { cleanMenu, template } = require('./menu');
 const fs = require('fs');
 const path = require('path');
 
@@ -181,26 +182,29 @@ function open() {
 
 /** The app's window to act on from the menu, even with an Overleaf window in front. */
 const front = () => appWindow(BrowserWindow.getFocusedWindow(), homes);
-function menu() {
-  const backups = [
-    { label: 'Back Up Now', accelerator: 'CmdOrCtrl+Shift+B', click: () => { const w = front(); if (w) w.webContents.send('lex:cmd', 'backup-now'); } },
-    { label: 'Choose Backup Folder…', click: () => { const w = front(); if (w) bkChoose(w); } },
-    { label: `Show Backups in ${W.files}`, click: () => { const f = bkRead().folder; if (f) shell.openPath(f); } },
-    { type: 'separator' },
-    { label: 'Forget Saved Password', click: () => { creds.clear(); dialog.showMessageBox({ message: 'Your saved password is forgotten.', detail: 'Next time you sign in, it won’t be filled in for you. Tick Remember me to save it again.' }); } },
-  ];
-  const updates = { label: 'Check for Updates…', click: () => { const w = front(); if (w) checkUpdates(w, true); } };
-  const view = { label: 'View', submenu: [{ role: 'reload' }, { role: 'forceReload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' }] };
-  if (MAC) return [
-    { label: app.name, submenu: [{ role: 'about' }, updates, { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
-    { label: 'File', submenu: [...backups, { type: 'separator' }, { role: 'close' }] }, { role: 'editMenu' }, view, { role: 'windowMenu' },
-  ];
-  // Windows: the usual File / Edit / View / Help, hidden until you press Alt (autoHideMenuBar).
-  return [
-    { label: '&File', submenu: [...backups, { type: 'separator' }, { role: 'quit', label: 'E&xit' }] }, { role: 'editMenu' }, view,
-    { label: '&Help', submenu: [updates, { type: 'separator' }, { label: 'About Lex Outliner', click: () => dialog.showMessageBox({ message: `Lex Outliner ${app.getVersion()}`, detail: 'The Lex Outliner website in its own window. Your notes are stored by the website, behind your sign-in.' }) }] },
-  ];
+/** The menu bar (menu.js). The page says which shortcuts are yours and what's on, and it's made again when those change. */
+let menuState = cleanMenu(null), menuSig = '';
+function setMenu(state) {
+  const sig = JSON.stringify(state); if (sig === menuSig) return; menuSig = sig; menuState = state;
+  const toPage = cmd => { const w = front(); if (!w) return; if (!w.isFocused()) w.focus(); w.webContents.send('lex:cmd', cmd); };
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template({
+    mac: MAC, name: app.name, files: W.files, state: menuState,
+    // With an Overleaf window in front: undo and redo are for it, and so are the keys (⌘P there isn't for your outline).
+    send: (cmd, byKey) => {
+      const f = BrowserWindow.getFocusedWindow(), other = f && !homes.includes(f);
+      if (other && (cmd === 'undo' || cmd === 'redo')) f.webContents[cmd](); else if (!other || !byKey) toPage(cmd);
+    },
+    act: {
+      updates: () => { const w = front(); if (w) checkUpdates(w, true); },
+      backup: () => { const w = front(); if (w) w.webContents.send('lex:cmd', 'backup-now'); },
+      choose: () => { const w = front(); if (w) bkChoose(w); },
+      show: () => { const f = bkRead().folder; if (f) shell.openPath(f); },
+      forget: () => { creds.clear(); dialog.showMessageBox({ message: 'Your saved password is forgotten.', detail: 'Next time you sign in, it won’t be filled in for you. Tick Remember me to save it again.' }); },
+      about: () => dialog.showMessageBox({ message: `Lex Outliner ${app.getVersion()}`, detail: 'The Lex Outliner website in its own window. Your notes are stored by the website, behind your sign-in.' }),
+    },
+  })));
 }
+ipcMain.on('lex:menu', (e, m) => { if (fromSite(e)) setMenu(cleanMenu(m)); });
 
 // One copy at a time: opening Lex again brings up the window that's open.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -208,7 +212,7 @@ else app.on('second-instance', () => { const w = homes[0] || BrowserWindow.getAl
 if (!MAC) app.setAppUserModelId('com.nicholasgirard.lexoutliner');
 
 app.whenReady().then(() => {
-  Menu.setApplicationMenu(Menu.buildFromTemplate(menu()));
+  setMenu(menuState);
   const win = open();
   setTimeout(() => checkUpdates(win, false), 15000);
   setTimeout(() => { if (!win.isDestroyed()) offerBackups(win); }, 8000);
